@@ -3,6 +3,7 @@
 
 package com.oracle.wls.exporter;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Collections;
@@ -25,25 +26,30 @@ public class ExporterCall extends AuthenticatedCall {
   @Override
   protected void invoke(WebClient webClient, InvocationContext context) throws IOException {
     context.setResponseHeader("Content-Type", "text/plain");
-    try (OutputStream responseStream = context.getResponseStream();
-         MetricsStream metricsStream = new MetricsStream(getInstanceName(), responseStream)) {
-      if (!LiveConfiguration.hasQueries())
-        metricsStream.println("# No configuration defined.");
-      else {
+    // Keep the HTTP response uncommitted until all queries succeed or produce diagnostics.
+    ByteArrayOutputStream body = new ByteArrayOutputStream();
+    try (MetricsStream metricsStream = new MetricsStream(getInstanceName(), body)) {
+      if (LiveConfiguration.hasQueries()) {
         displayMetrics(webClient, metricsStream);
+      } else {
+        metricsStream.println("# No configuration defined.");
       }
+    } catch (RestPortConnectionException e) {
+      reportFailure(e);
+      webClient.setRetryNeeded();
+      return;
+    }
+
+    try (OutputStream responseStream = context.getResponseStream()) {
+      body.writeTo(responseStream);
     }
   }
 
   private void displayMetrics(WebClient webClient, MetricsStream metricsStream) throws IOException {
-    try {
-      for (MBeanSelector selector : LiveConfiguration.getQueries())
-        displayMetrics(webClient, metricsStream, selector);
-      metricsStream.printPlatformMetrics();
-    } catch (RestPortConnectionException e) {
-      reportFailure(e);
-      webClient.setRetryNeeded();
+    for (MBeanSelector selector : LiveConfiguration.getQueries()) {
+      displayMetrics(webClient, metricsStream, selector);
     }
+    metricsStream.printPlatformMetrics();
   }
 
   private void displayMetrics(WebClient webClient, MetricsStream metricsStream, MBeanSelector selector) throws IOException {

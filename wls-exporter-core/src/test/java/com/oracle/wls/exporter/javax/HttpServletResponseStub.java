@@ -1,4 +1,4 @@
-// Copyright (c) 2017, 2025, Oracle and/or its affiliates.
+// Copyright (c) 2017, 2026, Oracle and/or its affiliates.
 // Licensed under the Universal Permissive License v 1.0 as shown at https://oss.oracle.com/licenses/upl.
 
 package com.oracle.wls.exporter.javax;
@@ -45,17 +45,22 @@ public abstract class HttpServletResponseStub implements HttpServletResponse {
     }
 
     @Override
-    public void sendError(int sc) throws IOException {
-        status = sc;
-        responseSent = true;
-        out.html = SINGLE_ARG_METHOD_CALLED;
+    public void sendError(int sc) {
+        sendError(sc, SINGLE_ARG_METHOD_CALLED);
     }
 
     @Override
     public void sendError(int sc, String msg) {
+        if (isCommitted()) throw new IllegalStateException("Response already committed");
+
         status = sc;
         responseSent = true;
         out.html = msg;
+    }
+
+    @Override
+    public boolean isCommitted() {
+        return responseSent || out.flushed;
     }
 
     @Override
@@ -76,7 +81,7 @@ public abstract class HttpServletResponseStub implements HttpServletResponse {
 
     @Override
     public void setHeader(String name, String value) {
-        if (responseSent) throw new IllegalStateException("Response already committed");
+        if (isCommitted()) throw new IllegalStateException("Response already committed");
 
         headers.put(name, Collections.singletonList(value));
     }
@@ -99,10 +104,16 @@ public abstract class HttpServletResponseStub implements HttpServletResponse {
     abstract static class ServletOutputStreamStub extends ServletOutputStream {
         private final ByteArrayOutputStream baos = new ByteArrayOutputStream();
         private String html;
+        private boolean flushed;
 
         @Override
         public void write(int b) {
             baos.write(b);
+        }
+
+        @Override
+        public void flush() {
+            flushed = true;
         }
 
         @Override
