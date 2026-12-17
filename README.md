@@ -205,6 +205,7 @@ To download the web application `wls-exporter.war` file and put your configurati
 ```
 bash getXXX.sh <your-config-file>
 ```
+The script stores the configuration as config.yml at the root of the WAR, regardless of the input filename. If you package the WAR manually, use that exact path so the exporter loads it at startup.
 
 ## Build from source
 
